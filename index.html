@@ -1,0 +1,595 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MetaMask Input Data 16 进制转换工具</title>
+    <style>
+      :root {
+        font-family: "SF Pro Display", "PingFang SC", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: #1b1b1f;
+        background: #f8fbff;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: flex-start;
+        justify-content: center;
+        padding: 40px 16px 80px;
+      }
+
+      .card {
+        width: min(960px, 100%);
+        background: white;
+        border-radius: 20px;
+        box-shadow: 0 30px 60px rgba(4, 20, 42, 0.15);
+        padding: 32px;
+      }
+
+      h1 {
+        margin-top: 0;
+        font-size: clamp(26px, 4vw, 36px);
+      }
+
+      p.lead {
+        margin-top: 8px;
+        color: #5c5f66;
+        line-height: 1.6;
+      }
+
+      .section {
+        margin-top: 32px;
+      }
+
+      label {
+        display: block;
+        font-size: 14px;
+        font-weight: 600;
+        color: #4a5568;
+        letter-spacing: 0.2px;
+        margin-bottom: 6px;
+      }
+
+      textarea, input, select {
+        width: 100%;
+        box-sizing: border-box;
+        border-radius: 12px;
+        border: 1px solid #c9d6f4;
+        padding: 12px 14px;
+        font-size: 15px;
+        font-family: "Fira Code", "JetBrains Mono", "SFMono-Regular", monospace;
+        line-height: 1.5;
+        color: #151a2d;
+        background: #f9fbff;
+        transition: border 0.2s ease;
+        min-height: 120px;
+      }
+
+      textarea:focus, input:focus, select:focus {
+        outline: none;
+        border-color: #2f6bff;
+        box-shadow: 0 0 0 3px rgba(47, 107, 255, 0.15);
+      }
+
+      .output textarea {
+        background: #0f172a;
+        color: #f3f6ff;
+        min-height: 160px;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        gap: 24px;
+        margin-top: 16px;
+      }
+
+      .metrics {
+        font-size: 14px;
+        color: #64748b;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+        margin-top: 10px;
+      }
+
+      button {
+        border: none;
+        border-radius: 999px;
+        background: linear-gradient(135deg, #4568dc, #b06ab3);
+        color: #fff;
+        font-size: 15px;
+        padding: 10px 20px;
+        cursor: pointer;
+        transition: transform 0.15s ease, box-shadow 0.15s ease;
+      }
+
+      button:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 6px 20px rgba(69, 104, 220, 0.35);
+      }
+
+      .inline-actions {
+        display: flex;
+        gap: 12px;
+        margin-top: 10px;
+        flex-wrap: wrap;
+      }
+
+      .error {
+        color: #c53030;
+        font-size: 14px;
+        margin-top: 8px;
+      }
+
+      .success {
+        color: #04845c;
+        font-size: 14px;
+        margin-top: 8px;
+      }
+
+      .reader-card {
+        border-top: 1px solid #e2e8f0;
+        padding-top: 32px;
+      }
+
+      .reader-desc {
+        margin: 4px 0 18px;
+        color: #475569;
+        font-size: 14px;
+      }
+
+      .params-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 14px;
+        margin-top: 12px;
+      }
+
+      .result-block {
+        background: #0f172a;
+        color: #f8fafc;
+        border-radius: 16px;
+        padding: 16px;
+        margin-top: 16px;
+        font-size: 14px;
+        overflow-x: auto;
+      }
+
+      .result-block pre {
+        margin: 0;
+        white-space: pre-wrap;
+        word-break: break-word;
+        font-family: "Fira Code", "JetBrains Mono", "SFMono-Regular", monospace;
+      }
+
+      @media (max-width: 600px) {
+        body {
+          padding: 24px 12px;
+        }
+
+        textarea {
+          min-height: 160px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <h1>输入 Data 16 进制转换</h1>
+      <p class="lead">
+        先在左侧输入原始文本 (UTF-8)，系统自动输出以 <code>0x</code> 开头的
+        16 进制数据；右侧可以把 16 进制还原回文本，方便校验在 MetaMask
+        中的 input-data 是否正确。
+      </p>
+
+      <section class="section">
+        <div class="grid">
+          <div>
+            <label for="plainInput">原始文本</label>
+            <textarea id="plainInput" placeholder="例如：hello from MetaMask"></textarea>
+            <div class="metrics" id="plainMetrics"></div>
+          </div>
+          <div>
+            <label for="hexOutput">16 进制 (calldata / input-data)</label>
+            <textarea id="hexOutput" readonly></textarea>
+            <div class="inline-actions">
+              <button id="copyHex">复制 Hex</button>
+              <button id="clearAll">清空</button>
+            </div>
+            <div class="success" id="copyMessage" hidden>已复制到剪贴板 ✅</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section">
+        <label for="hexInput">反向转换 (粘贴 16 进制)</label>
+        <textarea id="hexInput" placeholder="例如：0x68656c6c6f"></textarea>
+        <div class="metrics" id="hexMetrics"></div>
+        <div class="error" id="hexError" hidden></div>
+      </section>
+
+      <section class="section reader-card">
+        <h2>使用 ethers.js 读取链上数据</h2>
+        <p class="reader-desc">
+          填入 RPC、合约地址以及 ABI 片段 (仅需视图函数)，即可在浏览器里直接发起
+          <code>eth_call</code>。支持传参，数组/结构体请使用 JSON 语法。
+        </p>
+
+        <div class="grid">
+          <div>
+            <label for="rpcUrl">RPC Endpoint</label>
+            <input
+              id="rpcUrl"
+              type="url"
+              placeholder="https://rpc.ankr.com/eth"
+              value="https://rpc.ankr.com/eth"
+            />
+          </div>
+          <div>
+            <label for="contractAddress">合约地址</label>
+            <input id="contractAddress" placeholder="0x..." />
+          </div>
+        </div>
+
+        <div class="section" style="margin-top: 20px">
+          <label for="abiInput">ABI 片段 (JSON 数组)</label>
+          <textarea
+            id="abiInput"
+            spellcheck="false"
+            style="min-height: 120px"
+          >[
+  "function name() view returns (string)",
+  "function symbol() view returns (string)",
+  "function decimals() view returns (uint8)",
+  "function totalSupply() view returns (uint256)",
+  "function balanceOf(address) view returns (uint256)"
+]</textarea>
+          <div class="inline-actions">
+            <button id="refreshAbi" type="button">解析 ABI</button>
+          </div>
+          <div class="error" id="abiError" hidden></div>
+        </div>
+
+        <div class="section" style="margin-top: 12px">
+          <label for="functionSelect">可读函数 (view/pure)</label>
+          <select id="functionSelect"></select>
+        </div>
+
+        <div class="section">
+          <div class="params-grid" id="paramsContainer"></div>
+        </div>
+
+        <div class="inline-actions">
+          <button id="readOnchain" type="button">读取链上数据</button>
+        </div>
+        <div class="error" id="readError" hidden></div>
+        <div class="result-block" id="readResult" hidden>
+          <pre id="readResultPre"></pre>
+        </div>
+      </section>
+    </main>
+
+    <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.2/dist/ethers.umd.min.js"></script>
+    <script>
+      const plainInput = document.getElementById("plainInput");
+      const hexOutput = document.getElementById("hexOutput");
+      const hexInput = document.getElementById("hexInput");
+      const copyBtn = document.getElementById("copyHex");
+      const copyMessage = document.getElementById("copyMessage");
+      const clearBtn = document.getElementById("clearAll");
+      const plainMetrics = document.getElementById("plainMetrics");
+      const hexMetrics = document.getElementById("hexMetrics");
+      const hexError = document.getElementById("hexError");
+      const rpcUrlInput = document.getElementById("rpcUrl");
+      const contractInput = document.getElementById("contractAddress");
+      const abiInput = document.getElementById("abiInput");
+      const refreshAbiBtn = document.getElementById("refreshAbi");
+      const functionSelect = document.getElementById("functionSelect");
+      const paramsContainer = document.getElementById("paramsContainer");
+      const readBtn = document.getElementById("readOnchain");
+      const readError = document.getElementById("readError");
+      const abiError = document.getElementById("abiError");
+      const readResult = document.getElementById("readResult");
+      const readResultPre = document.getElementById("readResultPre");
+
+      const encoder = new TextEncoder();
+      const decoder = new TextDecoder();
+      let currentFragments = [];
+      let currentAbiDefinition = [];
+
+      const toHex = (input) =>
+        Array.from(input)
+          .map((byte) => byte.toString(16).padStart(2, "0"))
+          .join("");
+
+      function updateHexOutput() {
+        const text = plainInput.value;
+        const bytes = encoder.encode(text);
+        hexOutput.value = text ? `0x${toHex(bytes)}` : "";
+        plainMetrics.textContent = text
+          ? `字符 ${text.length} · UTF-8 字节 ${bytes.length}`
+          : "";
+      }
+
+      function bytesFromHex(value) {
+        const raw = value.trim().replace(/^0x/i, "");
+        if (!raw) return new Uint8Array();
+        if (/[^0-9a-f]/i.test(raw)) {
+          throw new Error("仅允许 0-9 a-f 的 16 进制字符");
+        }
+        if (raw.length % 2 !== 0) {
+          throw new Error("16 进制长度必须为偶数 (1 字节 = 2 位)");
+        }
+        const bytes = new Uint8Array(raw.length / 2);
+        for (let i = 0; i < raw.length; i += 2) {
+          bytes[i / 2] = parseInt(raw.slice(i, i + 2), 16);
+        }
+        return bytes;
+      }
+
+      function updatePlainFromHex() {
+        const value = hexInput.value.trim();
+        if (!value) {
+          hexError.hidden = true;
+          hexMetrics.textContent = "";
+          return;
+        }
+        try {
+          const bytes = bytesFromHex(value);
+          const decoded = decoder.decode(bytes);
+          hexMetrics.textContent = `共 ${bytes.length} 字节 · 文本预览：${decoded.slice(
+            0,
+            40
+          )}${decoded.length > 40 ? "…" : ""}`;
+          hexError.hidden = true;
+          if (bytes.length <= 4096) {
+            plainInput.value = decoded;
+            updateHexOutput();
+          }
+        } catch (error) {
+          hexError.textContent = error.message;
+          hexError.hidden = false;
+        }
+      }
+
+      plainInput.addEventListener("input", updateHexOutput);
+      hexInput.addEventListener("input", updatePlainFromHex);
+
+      copyBtn.addEventListener("click", async () => {
+        if (!hexOutput.value) return;
+        await navigator.clipboard.writeText(hexOutput.value);
+        copyMessage.hidden = false;
+        copyMessage.textContent = "已复制到剪贴板 ✅";
+        setTimeout(() => (copyMessage.hidden = true), 1800);
+      });
+
+      clearBtn.addEventListener("click", () => {
+        plainInput.value = "";
+        hexInput.value = "";
+        hexOutput.value = "";
+        plainMetrics.textContent = "";
+        hexMetrics.textContent = "";
+        hexError.hidden = true;
+      });
+
+      function normalizeResult(value) {
+        if (typeof value === "bigint") {
+          return value.toString();
+        }
+        if (value instanceof Uint8Array) {
+          return `0x${toHex(value)}`;
+        }
+        if (Array.isArray(value)) {
+          const list = value.map((item) => normalizeResult(item));
+          const namedEntries = Object.entries(value).filter(([key]) =>
+            Number.isNaN(Number(key))
+          );
+          if (namedEntries.length) {
+            return {
+              values: list,
+              named: Object.fromEntries(
+                namedEntries.map(([key, val]) => [
+                  key,
+                  normalizeResult(val),
+                ])
+              ),
+            };
+          }
+          return list;
+        }
+        if (value && typeof value === "object" && !Array.isArray(value)) {
+          const entries = Object.entries(value).filter(([key]) =>
+            Number.isNaN(Number(key))
+          );
+          if (!entries.length) {
+            return "[object Object]";
+          }
+          return Object.fromEntries(
+            entries.map(([key, val]) => [key, normalizeResult(val)])
+          );
+        }
+        return value;
+      }
+
+      function clearReadMessages() {
+        readError.hidden = true;
+        readError.textContent = "";
+        abiError.hidden = true;
+        abiError.textContent = "";
+        readResult.hidden = true;
+        readResultPre.textContent = "";
+      }
+
+      function renderFunctionOptions() {
+        functionSelect.innerHTML = "";
+        currentFragments.forEach((fragment, index) => {
+          const option = document.createElement("option");
+          option.value = index;
+          option.textContent = fragment.format();
+          functionSelect.appendChild(option);
+        });
+      }
+
+      function renderParamFields() {
+        paramsContainer.innerHTML = "";
+        const fragment = currentFragments[Number(functionSelect.value)];
+        if (!fragment) return;
+
+        if (!fragment.inputs.length) {
+          const tip = document.createElement("p");
+          tip.className = "reader-desc";
+          tip.textContent = "此函数无需传参，直接点击“读取链上数据”。";
+          paramsContainer.appendChild(tip);
+          return;
+        }
+
+        fragment.inputs.forEach((param, index) => {
+          const wrapper = document.createElement("div");
+          const input = document.createElement("input");
+          const label = document.createElement("label");
+          label.textContent = `${param.name || "arg" + index} (${param.type})`;
+          input.placeholder = param.type.includes("[")
+            ? "使用 JSON 语法，例如 [\"0x123\", \"0xabc\"]"
+            : "请输入参数值";
+          input.dataset.paramIndex = index;
+          input.dataset.paramType = param.type;
+          input.autocomplete = "off";
+          wrapper.appendChild(label);
+          wrapper.appendChild(input);
+          paramsContainer.appendChild(wrapper);
+        });
+      }
+
+      function parseAbi() {
+        clearReadMessages();
+        try {
+          const abiValue = abiInput.value.trim();
+          const parsed = abiValue ? JSON.parse(abiValue) : [];
+          const iface = new ethers.Interface(parsed);
+          currentAbiDefinition = parsed;
+          currentFragments = iface.fragments.filter(
+            (fragment) =>
+              fragment.type === "function" &&
+              (fragment.stateMutability === "view" ||
+                fragment.stateMutability === "pure")
+          );
+          if (!currentFragments.length) {
+            abiError.textContent = "未找到可读取的 view/pure 函数";
+            abiError.hidden = false;
+            functionSelect.innerHTML = "";
+            paramsContainer.innerHTML = "";
+            return;
+          }
+          renderFunctionOptions();
+          functionSelect.value = "0";
+          renderParamFields();
+          abiError.hidden = true;
+        } catch (error) {
+          abiError.textContent = `ABI 解析失败：${error.message}`;
+          abiError.hidden = false;
+          currentFragments = [];
+          currentAbiDefinition = [];
+          functionSelect.innerHTML = "";
+          paramsContainer.innerHTML = "";
+        }
+      }
+
+      refreshAbiBtn.addEventListener("click", parseAbi);
+      functionSelect.addEventListener("change", () => {
+        renderParamFields();
+      });
+
+      function coerceArgument(value, type) {
+        const trimmed = value.trim();
+        if (trimmed === "") {
+          throw new Error(`参数 (${type}) 不能为空`);
+        }
+        if (type === "bool") {
+          if (/^(true|1)$/i.test(trimmed)) return true;
+          if (/^(false|0)$/i.test(trimmed)) return false;
+          throw new Error("布尔参数仅支持 true/false 或 1/0");
+        }
+        if (/\[/.test(type)) {
+          try {
+            return JSON.parse(trimmed);
+          } catch (error) {
+            throw new Error(
+              `数组/结构体参数请使用合法 JSON，当前解析失败：${error.message}`
+            );
+          }
+        }
+        return trimmed;
+      }
+
+      async function readOnChain() {
+        clearReadMessages();
+        if (!window.ethers) {
+          readError.textContent = "未加载 ethers.js";
+          readError.hidden = false;
+          return;
+        }
+        const rpcUrl = rpcUrlInput.value.trim();
+        const contractAddress = contractInput.value.trim();
+        if (!rpcUrl) {
+          readError.textContent = "请填写 RPC Endpoint";
+          readError.hidden = false;
+          return;
+        }
+        if (!contractAddress || !ethers.isAddress(contractAddress)) {
+          readError.textContent = "请输入合法的合约地址";
+          readError.hidden = false;
+          return;
+        }
+        const fragment = currentFragments[Number(functionSelect.value)];
+        if (!fragment) {
+          readError.textContent = "请先解析 ABI 并选择函数";
+          readError.hidden = false;
+          return;
+        }
+        const argInputs = Array.from(
+          paramsContainer.querySelectorAll("input[data-param-index]")
+        );
+        const args = [];
+        try {
+          argInputs.forEach((input) => {
+            args.push(coerceArgument(input.value, input.dataset.paramType));
+          });
+        } catch (error) {
+          readError.textContent = error.message;
+          readError.hidden = false;
+          return;
+        }
+        try {
+          readBtn.disabled = true;
+          readBtn.textContent = "读取中...";
+          const provider = new ethers.JsonRpcProvider(rpcUrl);
+          const contract = new ethers.Contract(
+            contractAddress,
+            currentAbiDefinition,
+            provider
+          );
+          const callable = contract.getFunction(fragment.format());
+          const result = await callable(...args);
+          const normalized = normalizeResult(result);
+          readResultPre.textContent =
+            typeof normalized === "object"
+              ? JSON.stringify(normalized, null, 2)
+              : String(normalized);
+          readResult.hidden = false;
+        } catch (error) {
+          readError.textContent = `读取失败：${error.message}`;
+          readError.hidden = false;
+        } finally {
+          readBtn.disabled = false;
+          readBtn.textContent = "读取链上数据";
+        }
+      }
+
+      readBtn.addEventListener("click", readOnChain);
+      parseAbi();
+    </script>
+  </body>
+</html>

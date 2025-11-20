@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MetaMask 钱包信息与交易查询</title>
+    <style>
+      :root {
+        font-family: "SF Pro Display", "PingFang SC", system-ui, -apple-system,
+          BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: #0f172a;
+        background: #eef3ff;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: flex-start;
+        justify-content: center;
+        padding: 40px 16px 80px;
+      }
+
+      main {
+        width: min(960px, 100%);
+        background: #fff;
+        border-radius: 22px;
+        padding: 36px;
+        box-shadow: 0 30px 80px rgba(15, 23, 42, 0.15);
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(26px, 4vw, 38px);
+      }
+
+      .lead {
+        margin: 10px 0 28px;
+        color: #475569;
+        line-height: 1.6;
+      }
+
+      section + section {
+        margin-top: 32px;
+        border-top: 1px solid #e2e8f0;
+        padding-top: 32px;
+      }
+
+      .status {
+        padding: 12px 16px;
+        border-radius: 16px;
+        background: #f1f5f9;
+        color: #0f172a;
+        font-size: 14px;
+      }
+
+      button {
+        border: none;
+        border-radius: 999px;
+        background: linear-gradient(135deg, #2563eb, #7c3aed);
+        color: #fff;
+        padding: 12px 28px;
+        font-size: 15px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: transform 0.15s ease, box-shadow 0.15s ease;
+      }
+
+      button:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+        box-shadow: none;
+      }
+
+      button:hover:not(:disabled) {
+        transform: translateY(-1px);
+        box-shadow: 0 16px 30px rgba(37, 99, 235, 0.35);
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 18px;
+        margin-top: 18px;
+      }
+
+      .info-card {
+        border: 1px solid #e2e8f0;
+        border-radius: 18px;
+        padding: 18px;
+        background: #f8fafc;
+      }
+
+      .info-label {
+        font-size: 13px;
+        color: #64748b;
+        margin-bottom: 4px;
+      }
+
+      .info-value {
+        font-size: 16px;
+        font-weight: 600;
+        color: #0f172a;
+        word-break: break-all;
+      }
+
+      label {
+        display: block;
+        font-size: 14px;
+        font-weight: 600;
+        color: #475569;
+        margin-bottom: 6px;
+      }
+
+      input {
+        width: 100%;
+        box-sizing: border-box;
+        border-radius: 16px;
+        border: 1px solid #cbd5f5;
+        padding: 12px 16px;
+        font-size: 15px;
+        font-family: "Fira Code", "JetBrains Mono", monospace;
+      }
+
+      input:focus {
+        outline: none;
+        border-color: #2563eb;
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2);
+      }
+
+      .inline-actions {
+        display: flex;
+        gap: 12px;
+        margin-top: 16px;
+        flex-wrap: wrap;
+      }
+
+      .error {
+        color: #dc2626;
+        font-size: 14px;
+        margin-top: 10px;
+      }
+
+      .result-block {
+        margin-top: 16px;
+        background: #0f172a;
+        color: #f8fafc;
+        border-radius: 18px;
+        padding: 18px;
+        overflow-x: auto;
+        font-size: 14px;
+      }
+
+      .result-block pre {
+        margin: 0;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+
+      @media (max-width: 600px) {
+        main {
+          padding: 24px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>MetaMask 钱包读取助手</h1>
+      <p class="lead">
+        连接 MetaMask 后即可查看当前钱包地址、余额、所连网络以及交易计数。
+        还可以输入任意交易哈希，实时查询链上交易详情与执行状态。
+      </p>
+
+      <section>
+        <div class="inline-actions">
+          <button id="connectBtn" type="button">连接 MetaMask</button>
+          <div class="status" id="connectStatus">尚未连接钱包</div>
+        </div>
+        <div class="error" id="globalError" hidden></div>
+
+        <div class="grid" style="margin-top: 28px">
+          <div class="info-card">
+            <div class="info-label">地址</div>
+            <div class="info-value" id="addressValue">-</div>
+          </div>
+          <div class="info-card">
+            <div class="info-label">余额 (ETH)</div>
+            <div class="info-value" id="balanceValue">-</div>
+          </div>
+          <div class="info-card">
+            <div class="info-label">网络</div>
+            <div class="info-value" id="networkValue">-</div>
+          </div>
+          <div class="info-card">
+            <div class="info-label">交易计数 (nonce)</div>
+            <div class="info-value" id="nonceValue">-</div>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>交易信息查询</h2>
+        <p class="lead" style="margin-top: 6px; font-size: 15px">
+          粘贴任意交易哈希 (tx hash) ，即可读取链上数据，包括 gas、区块、
+          状态等。MetaMask 连接后会复用同一个 RPC 节点。
+        </p>
+
+        <label for="txHashInput">交易哈希</label>
+        <input
+          id="txHashInput"
+          placeholder="0x..."
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <div class="inline-actions">
+          <button id="queryTxBtn" type="button" disabled>查询交易</button>
+          <button id="clearTxBtn" type="button">清空</button>
+        </div>
+        <div class="error" id="txError" hidden></div>
+        <div class="result-block" id="txResult" hidden>
+          <pre id="txResultPre"></pre>
+        </div>
+      </section>
+    </main>
+
+    <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.2/dist/ethers.umd.min.js"></script>
+    <script>
+      const connectBtn = document.getElementById("connectBtn");
+      const connectStatus = document.getElementById("connectStatus");
+      const globalError = document.getElementById("globalError");
+      const addressValue = document.getElementById("addressValue");
+      const balanceValue = document.getElementById("balanceValue");
+      const networkValue = document.getElementById("networkValue");
+      const nonceValue = document.getElementById("nonceValue");
+      const txHashInput = document.getElementById("txHashInput");
+      const queryTxBtn = document.getElementById("queryTxBtn");
+      const clearTxBtn = document.getElementById("clearTxBtn");
+      const txError = document.getElementById("txError");
+      const txResult = document.getElementById("txResult");
+      const txResultPre = document.getElementById("txResultPre");
+
+      let provider;
+      let signer;
+
+      function setGlobalError(message) {
+        if (message) {
+          globalError.hidden = false;
+          globalError.textContent = message;
+        } else {
+          globalError.hidden = true;
+          globalError.textContent = "";
+        }
+      }
+
+      function formatEth(value) {
+        try {
+          return Number(ethers.formatEther(value)).toFixed(6);
+        } catch (error) {
+          return "-";
+        }
+      }
+
+      async function updateWalletInfo() {
+        if (!signer || !provider) return;
+        try {
+          setGlobalError("");
+          connectStatus.textContent = "已连接 MetaMask";
+          const [address, balance, network, nonce] = await Promise.all([
+            signer.getAddress(),
+            provider.getBalance(await signer.getAddress()),
+            provider.getNetwork(),
+            provider.getTransactionCount(await signer.getAddress()),
+          ]);
+          addressValue.textContent = address;
+          balanceValue.textContent = formatEth(balance);
+          networkValue.textContent = `${network.name} (#${network.chainId})`;
+          nonceValue.textContent = nonce;
+          queryTxBtn.disabled = false;
+        } catch (error) {
+          setGlobalError(error.message);
+        }
+      }
+
+      async function connectWallet() {
+        if (!window.ethereum) {
+          setGlobalError("未检测到 MetaMask，请先安装钱包扩展");
+          return;
+        }
+        try {
+          connectBtn.disabled = true;
+          connectBtn.textContent = "连接中...";
+          await window.ethereum.request({ method: "eth_requestAccounts" });
+          provider = new ethers.BrowserProvider(window.ethereum);
+          signer = await provider.getSigner();
+          await updateWalletInfo();
+        } catch (error) {
+          setGlobalError(error.message);
+        } finally {
+          connectBtn.disabled = false;
+          connectBtn.textContent = "连接 MetaMask";
+        }
+      }
+
+      async function queryTransaction() {
+        if (!provider) {
+          txError.hidden = false;
+          txError.textContent = "请先连接 MetaMask";
+          return;
+        }
+        const hash = txHashInput.value.trim();
+        if (!hash) {
+          txError.hidden = false;
+          txError.textContent = "请填写交易哈希";
+          return;
+        }
+        if (!/^0x([A-Fa-f0-9]{64})$/.test(hash)) {
+          txError.hidden = false;
+          txError.textContent = "交易哈希格式不正确";
+          return;
+        }
+        txError.hidden = true;
+        txResult.hidden = true;
+        queryTxBtn.disabled = true;
+        queryTxBtn.textContent = "查询中...";
+        try {
+          const [tx, receipt] = await Promise.all([
+            provider.getTransaction(hash),
+            provider.getTransactionReceipt(hash),
+          ]);
+          if (!tx) {
+            throw new Error("未找到该交易，可能尚未上链");
+          }
+          const normalized = {
+            hash: tx.hash,
+            from: tx.from,
+            to: tx.to,
+            valueETH: formatEth(tx.value ?? 0n),
+            nonce: tx.nonce,
+            gasPriceGwei: tx.gasPrice
+              ? Number(ethers.formatUnits(tx.gasPrice, "gwei")).toFixed(2)
+              : "-",
+            blockNumber: tx.blockNumber ?? "pending",
+            status: receipt?.status === 1 ? "success" : receipt ? "failed" : "pending",
+            gasUsed: receipt?.gasUsed?.toString() ?? "-",
+            effectiveGasPriceGwei: receipt?.effectiveGasPrice
+              ? Number(ethers.formatUnits(receipt.effectiveGasPrice, "gwei")).toFixed(2)
+              : "-",
+          };
+          txResultPre.textContent = JSON.stringify(normalized, null, 2);
+          txResult.hidden = false;
+        } catch (error) {
+          txError.hidden = false;
+          txError.textContent = error.message;
+        } finally {
+          queryTxBtn.disabled = false;
+          queryTxBtn.textContent = "查询交易";
+        }
+      }
+
+      function clearTransactionUI() {
+        txHashInput.value = "";
+        txError.hidden = true;
+        txError.textContent = "";
+        txResult.hidden = true;
+        txResultPre.textContent = "";
+      }
+
+      connectBtn.addEventListener("click", connectWallet);
+      queryTxBtn.addEventListener("click", queryTransaction);
+      clearTxBtn.addEventListener("click", clearTransactionUI);
+
+      if (window.ethereum) {
+        window.ethereum.on("accountsChanged", async () => {
+          if (!window.ethereum.selectedAddress) {
+            signer = undefined;
+            provider = undefined;
+            connectStatus.textContent = "已断开连接";
+            addressValue.textContent = balanceValue.textContent =
+              networkValue.textContent = nonceValue.textContent = "-";
+            queryTxBtn.disabled = true;
+            return;
+          }
+          provider = new ethers.BrowserProvider(window.ethereum);
+          signer = await provider.getSigner();
+          updateWalletInfo();
+        });
+        window.ethereum.on("chainChanged", async () => {
+          if (provider && signer) {
+            provider = new ethers.BrowserProvider(window.ethereum);
+            signer = await provider.getSigner();
+            updateWalletInfo();
+          }
+        });
+      } else {
+        setGlobalError("未检测到 MetaMask，请在桌面或移动端浏览器安装扩展");
+      }
+    </script>
+  </body>
+</html>
